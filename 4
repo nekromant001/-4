@@ -1,0 +1,678 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+
+namespace ShopSimulation
+{
+    // Структура для представлення картки покупця
+    public struct CustomerCard
+    {
+        public int Number { get; }
+
+        public CustomerCard(int number)
+        {
+            Number = number;
+        }
+
+        public override string ToString() => $"#{Number}";
+    }
+
+    // Клас товару
+    public class Product
+    {
+        public string Name { get; }
+        public int Price { get; }
+        public int Quantity { get; private set; }
+
+        public Product(string name, int price, int quantity)
+        {
+            Name = name;
+            Price = price;
+            Quantity = quantity;
+        }
+
+        public bool IsAvailable => Quantity > 0;
+
+        public void DecreaseQuantity()
+        {
+            if (Quantity > 0)
+            {
+                Quantity--;
+            }
+        }
+    }
+
+    // Клас покупця
+    public class Customer
+    {
+        public CustomerCard Card { get; }
+        public int Money { get; private set; }
+        public int ItemsBought { get; private set; }
+        public int TotalSpent { get; private set; }
+
+        public Customer(int cardNumber, int startingMoney)
+        {
+            Card = new CustomerCard(cardNumber);
+            Money = startingMoney;
+            ItemsBought = 0;
+            TotalSpent = 0;
+        }
+
+        public bool CanAfford(Product product) => Money >= product.Price;
+
+        public void Pay(int amount)
+        {
+            Money -= amount;
+            TotalSpent += amount;
+            ItemsBought++;
+        }
+    }
+
+    // Клас магазину
+    public class Shop
+    {
+        private readonly List<Product> _products;
+        public int Profit { get; private set; }
+
+        public Shop(List<Product> products)
+        {
+            _products = products;
+            Profit = 0;
+        }
+
+        public List<Product> GetAffordableProducts(int budget)
+        {
+            return _products
+                .Where(p => p.IsAvailable && p.Price <= budget)
+                .ToList();
+        }
+
+        public bool SellProduct(Customer customer, Product product)
+        {
+            if (!product.IsAvailable || !customer.CanAfford(product))
+            {
+                return false;
+            }
+
+            product.DecreaseQuantity();
+            customer.Pay(product.Price);
+            Profit += product.Price;
+
+            return true;
+        }
+
+        public void RunSimulation(List<Customer> customers, Random rnd)
+        {
+            bool anyPurchaseMade;
+
+            do
+            {
+                anyPurchaseMade = false;
+
+                foreach (var customer in customers)
+                {
+                    var affordable = GetAffordableProducts(customer.Money);
+                    if (affordable.Count == 0)
+                    {
+                        continue;
+                    }
+
+                    Product chosenProduct = affordable[rnd.Next(affordable.Count)];
+                    if (SellProduct(customer, chosenProduct))
+                    {
+                        Console.WriteLine(
+                            $"Покупець {customer.Card} купив \"{chosenProduct.Name}\" за {chosenProduct.Price} грн " +
+                            $"(залишок: {customer.Money} грн, товару в магазині: {chosenProduct.Quantity})");
+                        anyPurchaseMade = true;
+                    }
+                }
+            }
+            while (anyPurchaseMade);
+        }
+    }
+
+    class Program
+    {
+        static void Main(string[] args)
+        {
+            Console.OutputEncoding = Encoding.UTF8;
+            Random rnd = new Random();
+
+            int customerCount = ReadCustomerCount();
+            List<Customer> customers = CreateCustomers(customerCount, rnd);
+            Shop shop = new Shop(CreateInitialProducts(rnd));
+
+            Console.WriteLine("\n--- Початок симуляції покупок ---\n");
+            shop.RunSimulation(customers, rnd);
+
+            PrintFinalReport(shop, customers);
+        }
+
+        // Функція зчитування кількості покупців із консолі
+        static int ReadCustomerCount()
+        {
+            while (true)
+            {
+                Console.Write("Введіть кількість покупців: ");
+                if (int.TryParse(Console.ReadLine(), out int count) && count > 0)
+                {
+                    return count;
+                }
+                Console.WriteLine("Помилка: введіть ціле додатне число.");
+            }
+        }
+
+        // Функція генерації покупців
+        static List<Customer> CreateCustomers(int count, Random rnd)
+        {
+            var customers = new List<Customer>();
+            for (int i = 0; i < count; i++)
+            {
+                int cardNumber = rnd.Next(1, 1001);       // від 1 до 1000
+                int money = rnd.Next(1000, 10_001);       // від 1000 до 10_000
+                var customer = new Customer(cardNumber, money);
+                customers.Add(customer);
+
+                Console.WriteLine($"Створено покупця: картка {customer.Card}, бюджет {customer.Money} грн");
+            }
+            return customers;
+        }
+
+        // Функція ініціалізації товарів у магазині
+        static List<Product> CreateInitialProducts(Random rnd)
+        {
+            return new List<Product>
+            {
+                new Product("Хліб", 35, rnd.Next(5, 15)),
+                new Product("Молоко", 50, rnd.Next(5, 15)),
+                new Product("Сир", 180, rnd.Next(3, 10)),
+                new Product("Кава", 320, rnd.Next(3, 8)),
+                new Product("Оливкова олія", 450, rnd.Next(2, 6)),
+                new Product("Шоколад", 95, rnd.Next(5, 12)),
+                new Product("Навушники", 1500, rnd.Next(1, 5)),
+                new Product("Клавіатура", 2200, rnd.Next(1, 4)),
+                new Product("Рюкзак", 1800, rnd.Next(1, 4))
+            };
+        }
+
+        // Функція виведення підсумкових результатів
+        static void PrintFinalReport(Shop shop, List<Customer> customers)
+        {
+            Console.WriteLine("\n--- Підсумки роботи магазину ---");
+            Console.WriteLine($"Загальний прибуток магазину: {shop.Profit} грн");
+
+            Customer topByQuantity = customers
+                .OrderByDescending(c => c.ItemsBought)
+                .FirstOrDefault();
+
+            Customer topBySpending = customers
+                .OrderByDescending(c => c.TotalSpent)
+                .FirstOrDefault();
+
+            if (topByQuantity != null)
+            {
+                Console.WriteLine(
+                    $"Найбільше товарів купив покупець із карткою {topByQuantity.Card} " +
+                    $"({topByQuantity.ItemsBought} шт.)");
+            }
+
+            if (topBySpending != null)
+            {
+                Console.WriteLine(
+                    $"Найбільше грошей витратив покупець із карткою {topBySpending.Card} " +
+                    $"({topBySpending.TotalSpent} грн)");
+            }
+        }
+    }
+}
+
+
+
+
+
+
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+
+namespace SocialNetworkSimulation
+{
+    public struct UserProfile
+    {
+        public string Name { get; }
+        public string Email { get; }
+        public string Nickname { get; }
+
+        public UserProfile(string name, string email, string nickname)
+        {
+            Name = name;
+            Email = email;
+            Nickname = nickname.StartsWith("@") ? nickname : "@" + nickname;
+        }
+
+        public override string ToString() => $"{Name} ({Nickname}, {Email})";
+    }
+
+    public struct Comment
+    {
+        public string AuthorNickname { get; }
+        public string Text { get; }
+        public DateTime CreatedAt { get; }
+
+        public Comment(string authorNickname, string text, DateTime createdAt)
+        {
+            AuthorNickname = authorNickname;
+            Text = text;
+            CreatedAt = createdAt;
+        }
+
+        public override string ToString() =>
+            $"[{CreatedAt:dd.MM.yyyy HH:mm}] {AuthorNickname}: {Text}";
+    }
+
+    public class Post
+    {
+        public int Id { get; }
+        public DateTime CreatedAt { get; }
+        public string Text { get; }
+        public int Likes { get; private set; }
+        public List<Comment> Comments { get; }
+
+        public Post(int id, string text, DateTime? createdAt = null, int initialLikes = 0)
+        {
+            Id = id;
+            Text = text;
+            CreatedAt = createdAt ?? DateTime.Now;
+            Likes = initialLikes;
+            Comments = new List<Comment>();
+        }
+
+        public void AddLike()
+        {
+            Likes++;
+        }
+
+        public void AddComment(string authorNickname, string commentText, DateTime? createdAt = null)
+        {
+            Comments.Add(new Comment(authorNickname, commentText, createdAt ?? DateTime.Now));
+        }
+
+        public void PrintDetails()
+        {
+            Console.WriteLine($"Пост #{Id} | Дата: {CreatedAt:dd.MM.yyyy HH:mm}");
+            Console.WriteLine($"Текст: {Text}");
+            Console.WriteLine($"Лайки: {Likes}");
+            Console.WriteLine($"Коментарі ({Comments.Count}):");
+
+            if (Comments.Count == 0)
+            {
+                Console.WriteLine("  (коментарів ще немає)");
+            }
+            else
+            {
+                foreach (var comment in Comments)
+                {
+                    Console.WriteLine($"  - {comment}");
+                }
+            }
+            Console.WriteLine(new string('-', 45));
+        }
+    }
+
+    public class User
+    {
+        private int _nextPostId = 1;
+        public UserProfile Profile { get; }
+        private readonly List<Post> _posts = new List<Post>();
+
+        public IReadOnlyList<Post> Posts => _posts.AsReadOnly();
+
+        public User(string name, string email, string nickname)
+        {
+            Profile = new UserProfile(name, email, nickname);
+        }
+
+        public Post CreatePost(string text, DateTime? customDate = null, int initialLikes = 0)
+        {
+            var post = new Post(_nextPostId++, text, customDate, initialLikes);
+            _posts.Add(post);
+            return post;
+        }
+
+        public bool DeletePost(int postId)
+        {
+            Post? post = _posts.FirstOrDefault(p => p.Id == postId);
+            if (post == null)
+            {
+                return false;
+            }
+
+            _posts.Remove(post);
+            return true;
+        }
+
+        public List<Post> GetLastPosts(int count)
+        {
+            return _posts
+                .OrderByDescending(p => p.CreatedAt)
+                .Take(count)
+                .ToList();
+        }
+
+        public void ViewLastFivePostsOf(User otherUser)
+        {
+            Console.WriteLine($"\n=== Останні 5 постів користувача {otherUser.Profile} ===");
+
+            var lastFivePosts = otherUser.GetLastPosts(5);
+            if (lastFivePosts.Count == 0)
+            {
+                Console.WriteLine("У користувача ще немає постів.");
+                return;
+            }
+
+            foreach (var post in lastFivePosts)
+            {
+                post.PrintDetails();
+            }
+        }
+
+        public bool LikePost(User targetUser, int postId)
+        {
+            Post? post = targetUser.Posts.FirstOrDefault(p => p.Id == postId);
+            if (post == null)
+            {
+                return false;
+            }
+
+            post.AddLike();
+            return true;
+        }
+
+        public bool CommentOnPost(User targetUser, int postId, string commentText, DateTime? customDate = null)
+        {
+            Post? post = targetUser.Posts.FirstOrDefault(p => p.Id == postId);
+            if (post == null)
+            {
+                return false;
+            }
+
+            post.AddComment(Profile.Nickname, commentText, customDate);
+            return true;
+        }
+    }
+
+    public class SocialNetwork
+    {
+        private readonly List<User> _users = new List<User>();
+
+        public IReadOnlyList<User> Users => _users.AsReadOnly();
+
+        public void RegisterUser(User user)
+        {
+            _users.Add(user);
+        }
+
+        public List<User> GetOtherUsers(User currentUser)
+        {
+            return _users.Where(u => u != currentUser).ToList();
+        }
+    }
+
+    class Program
+    {
+        static void Main(string[] args)
+        {
+            Console.InputEncoding = Encoding.UTF8;
+            Console.OutputEncoding = Encoding.UTF8;
+
+            SocialNetwork network = InitializeSocialNetwork();
+            User currentUser = SelectUser(network.Users.ToList(), "Оберіть акаунт для входу:");
+
+            RunMenuLoop(network, currentUser);
+        }
+
+        static void RunMenuLoop(SocialNetwork network, User currentUser)
+        {
+            bool isRunning = true;
+
+            while (isRunning)
+            {
+                PrintMenu(currentUser);
+                Console.Write("Ваш вибір: ");
+                string choice = (Console.ReadLine() ?? string.Empty).Trim();
+
+                switch (choice)
+                {
+                    case "1":
+                        HandleViewOtherPosts(network, currentUser);
+                        break;
+                    case "2":
+                        HandleLikePost(network, currentUser);
+                        break;
+                    case "3":
+                        HandleCommentPost(network, currentUser);
+                        break;
+                    case "4":
+                        HandleCreatePost(currentUser);
+                        break;
+                    case "5":
+                        HandleDeletePost(currentUser);
+                        break;
+                    case "6":
+                        PrintOwnPosts(currentUser);
+                        break;
+                    case "7":
+                        currentUser = SelectUser(network.Users.ToList(), "Оберіть користувача:");
+                        Console.WriteLine($"Ви увійшли як {currentUser.Profile}.");
+                        break;
+                    case "0":
+                        isRunning = false;
+                        Console.WriteLine("Роботу завершено.");
+                        break;
+                    default:
+                        Console.WriteLine("Невідома команда. Оберіть пункт із меню.");
+                        break;
+                }
+            }
+        }
+
+        static void PrintMenu(User currentUser)
+        {
+            Console.WriteLine($"\n================ СОЦМЕРЕЖА ({currentUser.Profile.Nickname}) ================");
+            Console.WriteLine("1. Переглянути останні 5 постів іншого користувача");
+            Console.WriteLine("2. Поставити лайк посту іншого користувача");
+            Console.WriteLine("3. Написати коментар до поста іншого користувача");
+            Console.WriteLine("4. Створити новий пост");
+            Console.WriteLine("5. Видалити свій пост");
+            Console.WriteLine("6. Переглянути всі свої пости");
+            Console.WriteLine("7. Змінити поточного користувача");
+            Console.WriteLine("0. Вихід");
+            Console.WriteLine(new string('=', 58));
+        }
+
+        static void HandleViewOtherPosts(SocialNetwork network, User currentUser)
+        {
+            User target = SelectUser(network.GetOtherUsers(currentUser), "Оберіть користувача для перегляду постів:");
+            currentUser.ViewLastFivePostsOf(target);
+        }
+
+        static void HandleLikePost(SocialNetwork network, User currentUser)
+        {
+            User target = SelectUser(network.GetOtherUsers(currentUser), "Оберіть автора поста:");
+            if (target.Posts.Count == 0)
+            {
+                Console.WriteLine("У цього користувача ще немає постів.");
+                return;
+            }
+
+            currentUser.ViewLastFivePostsOf(target);
+            int postId = ReadInt("Введіть ID поста, якому хочете поставити лайк: ");
+
+            if (currentUser.LikePost(target, postId))
+            {
+                Console.WriteLine($"Лайк успішно додано до поста #{postId} користувача {target.Profile.Nickname}.");
+            }
+            else
+            {
+                Console.WriteLine($"Пост #{postId} не знайдено.");
+            }
+        }
+
+        static void HandleCommentPost(SocialNetwork network, User currentUser)
+        {
+            User target = SelectUser(network.GetOtherUsers(currentUser), "Оберіть автора поста:");
+            if (target.Posts.Count == 0)
+            {
+                Console.WriteLine("У цього користувача ще немає постів.");
+                return;
+            }
+
+            currentUser.ViewLastFivePostsOf(target);
+            int postId = ReadInt("Введіть ID поста для коментаря: ");
+            string commentText = ReadNonEmptyString("Введіть текст коментаря: ");
+
+            if (currentUser.CommentOnPost(target, postId, commentText))
+            {
+                Console.WriteLine($"Коментар додано до поста #{postId} користувача {target.Profile.Nickname}.");
+            }
+            else
+            {
+                Console.WriteLine($"Пост #{postId} не знайдено.");
+            }
+        }
+
+        static void HandleCreatePost(User currentUser)
+        {
+            string text = ReadNonEmptyString("Введіть текст нового поста: ");
+            Post post = currentUser.CreatePost(text);
+            Console.WriteLine($"Пост #{post.Id} успішно опубліковано!");
+        }
+
+        static void HandleDeletePost(User currentUser)
+        {
+            if (currentUser.Posts.Count == 0)
+            {
+                Console.WriteLine("У вас немає постів для видалення.");
+                return;
+            }
+
+            PrintOwnPosts(currentUser);
+            int postId = ReadInt("Введіть ID поста, який хочете видалити: ");
+
+            if (currentUser.DeletePost(postId))
+            {
+                Console.WriteLine($"Ваш пост #{postId} видалено.");
+            }
+            else
+            {
+                Console.WriteLine($"Пост #{postId} не знайдено серед ваших постів.");
+            }
+        }
+
+        static void PrintOwnPosts(User currentUser)
+        {
+            Console.WriteLine($"\n=== Ваші пости ({currentUser.Profile.Nickname}) ===");
+            if (currentUser.Posts.Count == 0)
+            {
+                Console.WriteLine("У вас ще немає постів.");
+                return;
+            }
+
+            foreach (var post in currentUser.Posts.OrderByDescending(p => p.CreatedAt))
+            {
+                post.PrintDetails();
+            }
+        }
+
+        static User SelectUser(List<User> users, string prompt)
+        {
+            while (true)
+            {
+                Console.WriteLine($"\n{prompt}");
+                for (int i = 0; i < users.Count; i++)
+                {
+                    Console.WriteLine($"{i + 1}. {users[i].Profile} — постів: {users[i].Posts.Count}");
+                }
+
+                int index = ReadInt("Введіть номер користувача: ") - 1;
+                if (index >= 0 && index < users.Count)
+                {
+                    return users[index];
+                }
+
+                Console.WriteLine("Некоректний номер. Спробуйте ще раз.");
+            }
+        }
+
+        static int ReadInt(string prompt)
+        {
+            while (true)
+            {
+                Console.Write(prompt);
+                if (int.TryParse(Console.ReadLine(), out int value))
+                {
+                    return value;
+                }
+                Console.WriteLine("Помилка: введіть ціле число.");
+            }
+        }
+
+        static string ReadNonEmptyString(string prompt)
+        {
+            while (true)
+            {
+                Console.Write(prompt);
+                string input = (Console.ReadLine() ?? string.Empty).Trim();
+                if (!string.IsNullOrEmpty(input))
+                {
+                    return input;
+                }
+                Console.WriteLine("Поле не може бути порожнім. Спробуйте ще раз.");
+            }
+        }
+
+        static SocialNetwork InitializeSocialNetwork()
+        {
+            var network = new SocialNetwork();
+
+            var olena = new User("Олена Коваленко", "olena@example.com", "@olena_dev");
+            var andrii = new User("Андрій Мельник", "andrii@example.com", "@andrii_k");
+            var maria = new User("Марія Ткаченко", "maria@example.com", "@maria_art");
+
+            network.RegisterUser(olena);
+            network.RegisterUser(andrii);
+            network.RegisterUser(maria);
+
+            // Пости Олени: різний час (дні + години + хвилини) і різні лайки
+            olena.CreatePost("Перший день вивчення C#!", DateTime.Now.AddDays(-6).AddHours(-5).AddMinutes(-18), 12);
+            olena.CreatePost("Розібралася зі структурами та класами.", DateTime.Now.AddDays(-5).AddHours(-2).AddMinutes(-40), 7);
+            olena.CreatePost("Написала свій перший консольний калькулятор.", DateTime.Now.AddDays(-4).AddHours(-8).AddMinutes(-12), 19);
+            olena.CreatePost("LINQ суттєво спрощує роботу зі списками.", DateTime.Now.AddDays(-3).AddHours(-1).AddMinutes(-55), 5);
+            olena.CreatePost("Порада: завжди розділяйте логіку на окремі методи.", DateTime.Now.AddDays(-2).AddHours(-6).AddMinutes(-9), 24);
+            olena.CreatePost("Працюю над симуляцією соціальної мережі.", DateTime.Now.AddDays(-1).AddHours(-3).AddMinutes(-27), 15);
+
+            // Пости Андрія
+            andrii.CreatePost("Привіт усім у новій соцмережі!", DateTime.Now.AddDays(-2).AddHours(-9).AddMinutes(-14), 8);
+            andrii.CreatePost("Хто вже зробив практичне з ООП?", DateTime.Now.AddHours(-5).AddMinutes(-33), 4);
+
+            // Пост Марії
+            maria.CreatePost("Сьогодні тестуємо новий дизайн інтерфейсу.", DateTime.Now.AddDays(-1).AddHours(-7).AddMinutes(-45), 11);
+
+            // Початкові коментарі від користувачів до постів одне одного
+            andrii.CommentOnPost(olena, 6, "Крутий проєкт, чекаю на реліз!", DateTime.Now.AddDays(-1).AddHours(-2).AddMinutes(-10));
+            maria.CommentOnPost(olena, 6, "Супер! Особливо сподобалась ідея з меню.", DateTime.Now.AddHours(-18).AddMinutes(-5));
+            andrii.CommentOnPost(olena, 5, "Підтримую, код одразу легше читати.", DateTime.Now.AddDays(-2).AddHours(-4).AddMinutes(-19));
+            maria.CommentOnPost(olena, 3, "Мій перший калькулятор теж був у консолі :)", DateTime.Now.AddDays(-4).AddHours(-5).AddMinutes(-3));
+
+            olena.CommentOnPost(andrii, 2, "Я вже майже закінчила!", DateTime.Now.AddHours(-4).AddMinutes(-12));
+            maria.CommentOnPost(andrii, 1, "Вітаю тут!", DateTime.Now.AddDays(-2).AddHours(-6).AddMinutes(-50));
+
+            andrii.CommentOnPost(maria, 1, "Виглядає дуже стильно!", DateTime.Now.AddHours(-20).AddMinutes(-8));
+
+            return network;
+        }
+    }
+}
